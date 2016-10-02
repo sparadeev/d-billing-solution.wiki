@@ -272,3 +272,126 @@
                           '%{%{User-Password}:-%{Chap-Password}}', \
                           '%{reply:Packet-Type}', '%S')"
 
+'''sites-available/default'''
+
+ authorize {
+    preprocess
+    chap
+    mschap
+    sql
+    if( notfound ){
+        update reply {
+        Reply-Message = "User not found in database"
+        }
+    }
+    pap
+    if( reject ){
+        update reply {
+        Reply-Message := "Wrong password say module rlm_pap"
+        }
+    }
+ #   blacklist - черный список мак-адресов
+        if ( "%{sql:SELECT `black` FROM `blacklist` WHERE REPLACE(`black`,':','') LIKE REPLACE('%{Calling-Station-Id}',':','');}" ) {
+                update reply {
+                        Reply-Message = "Your are /%{Calling-Station-Id}/ in blacklist - access denied"
+                }
+                update control {
+                        Auth-Type := "Reject"
+                }
+        }
+ #   Депозит должен быть больше нуля
+        if ( "%{sql:SELECT `username` FROM `users` WHERE username = '%{User-Name}' AND `deposit` <= '0';}" ) {
+                update reply {
+                        Reply-Message = "Not enough money - access denied"
+                }
+                update control {
+                        Auth-Type := "Reject"
+                }
+        }
+ #   Дата и время прекращения доступа
+        if ( "%{sql:SELECT `username` FROM `users` WHERE username = '%{User-Name}' AND expired < NOW() AND expired != 0;}" ) {
+                update reply {
+                        Reply-Message = "Time access expired - access denied"
+                }
+                update control {
+                        Auth-Type := "Reject"
+                }
+        }
+ #   Блокирован ли пользователь
+        if ( "%{sql:SELECT `blocked` FROM `users` WHERE username = '%{User-Name}'" ) {
+                update reply {
+                        Reply-Message = "Your are is blocked - access denied"
+                }
+                update control {
+                        Auth-Type := "Reject"
+                }
+        }
+ }
+ authenticate {
+    Auth-Type PAP {
+        pap
+    }
+    Auth-Type CHAP {
+        chap
+    }
+    Auth-Type MS-CHAP {
+        mschap
+    }
+ }
+ preacct {
+    acct_unique
+ #   blacklist - черный список мак-адресов
+        if ( "%{sql:SELECT `black` FROM `blacklist` WHERE REPLACE(`black`,':','') LIKE REPLACE('%{Calling-Station-Id}',':','');}" ) {
+                update reply {
+                        Reply-Message = "Your are /%{Calling-Station-Id}/ in blacklist - access denied"
+                        Mpd-Drop-User = "1"
+                }
+        }
+ #   Депозит должен быть больше нуля
+        if ( "%{sql:SELECT `username` FROM `users` WHERE username = '%{User-Name}' AND `deposit` <= '0';}" ) {
+                update reply {
+                        Reply-Message = "Not enough money - access denied"
+                        Mpd-Drop-User = "1"
+                }
+        }
+ #   Дата и время прекращения доступа
+        if ( "%{sql:SELECT `username` FROM `users` WHERE username = '%{User-Name}' AND expired < NOW() AND expired != 0;}" ) {
+                update reply {
+                        Reply-Message = "Time access expired - access denied"
+                        Mpd-Drop-User = "1"
+                }
+        }
+ #   Блокирован ли пользователь
+        if ( "%{sql:SELECT `blocked` FROM `users` WHERE username = '%{User-Name}'" ) {
+
+                update reply {
+                        Reply-Message = "Your are is blocked - access denied"
+                        Mpd-Drop-User = "1"
+                }
+         }
+ }
+ accounting {
+    #  Return an address to the IP Pool when we see a stop record.
+    main_pool
+    sql
+ }
+ session {
+    sql
+ }
+ post-auth {
+    #  Get an address from the IP Pool.
+    main_pool
+    sql
+    Post-Auth-Type REJECT {
+        if( &reply:MS-CHAP-Error ){
+        update reply {
+            Reply-Message = "Wrong password"
+        }
+        }
+        # log failed authentications in SQL, too.
+        sql
+        reply_log
+        attr_filter.access_reject
+    }
+ }
+
