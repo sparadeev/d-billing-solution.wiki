@@ -396,7 +396,7 @@
  ALTER TABLE `radcheck`
   ADD PRIMARY KEY (`id`),
   ADD KEY `username` (`username`(32));
-
+ 
  --
  -- Индексы таблицы `radgroupcheck`
  --
