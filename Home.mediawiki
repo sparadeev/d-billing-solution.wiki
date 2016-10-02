@@ -1,28 +1,29 @@
-Welcome to the d-billing-solution wiki!
+Добро пожаловать в '''d-billing-solution''' wiki!
 
 Для решения достаточно одного компьютера.
 
-Установим операционную систему FreeBSD. Делаем доступной ее по локальной сети и даем ей интернет. Для удобства добавляем "локаль" UTF8 для класса пользователей '''rus-utf'''
+Установим операционную систему FreeBSD, желательно последнюю стабильную версию. Делаем доступной ее по локальной сети и даем ей интернет. Для удобства добавляем "локаль" UTF8 для класса пользователей '''rus-utf'''
 
-Добавляем строки в файл /etc/login.conf:    
+Добавляем строки в файл '''/etc/login.conf''':
  rus-utf|RUS UTF-8:\
  :charset=UTF-8:\
  :lang=ru_RU.UTF-8:\
  :tc=default:
 
-Добавляем строку в файл /boot/loader.conf:    
+Добавляем строку в файл '''/boot/loader.conf''':
  `kern.vty=vt`
 
 Выполняем:
  cap_mkdb /etc/login.conf
 
 Устанавливаем пакеты:
- pkg install mpd5 mysql56-server nginx phpmyadmin lsof curl gettext autoconf automake gmake libtool gdbm rrdtool htop
+ pkg install mpd5 mysql56-server nginx phpmyadmin lsof curl \
+ gettext autoconf automake gmake libtool gdbm rrdtool htop
 
 Собираем порт freeradius2 руками, снимаем все галочки, оставляем - модуль MYSQL
  cd /usr/ports/net/freeradius2 && make install clean
 
-Пока собирается радиус редактируем конфиг /usr/local/etc/nginx/nginx.conf. Раскомментируем и редактируем секцию:
+Пока собирается радиус редактируем конфигурационный файл '''/usr/local/etc/nginx/nginx.conf'''. Раскомментируем и отредактируем следующую секцию:
  # pass the PHP scripts to FastCGI server listening on 127.0.0.1:9000
  #
  location ~ \.php$ {
@@ -33,3 +34,471 @@ Welcome to the d-billing-solution wiki!
      include fastcgi_params;
  }
 
+Добавляем в конец файла '''/etc/rc.conf''' строчки:
+ nginx_enable="YES"
+ php_fpm_enable="YES"
+ mysql_enable="YES"
+
+И стартуем эти сервисы ('''service nginx start && service php_fpm start && service mysql start''') или перезагружаем компьютер.
+
+"Документрут" phpMyAdmin делаем ссылку в '''/usr/local/www/nginx/'''
+ ln -s /usr/local/www/phpMyAdmin /usr/local/www/nginx-dist/phpMyAdmin
+
+Мускулу для рута задаем пароль - mysqladmin password и можем браузером заходить на phpMyAdmin.
+
+Заходим в phpMyAdmin и создаем базу с именем radius. Создаем таблицы и триггеры:
+ -- phpMyAdmin SQL Dump
+ -- version 4.5.4.1deb2ubuntu2
+ -- http://www.phpmyadmin.net
+ --
+ -- Хост: localhost
+ -- Время создания: Окт 02 2016 г., 11:43
+ -- Версия сервера: 5.7.15-0ubuntu0.16.04.1
+ -- Версия PHP: 7.0.8-0ubuntu0.16.04.2
+  
+ SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
+ SET time_zone = "+00:00";
+ 
+ --
+ -- База данных: `radius`
+ --
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `blacklist`
+ --
+ 
+ CREATE TABLE `blacklist` (
+  `id` int(11) NOT NULL,
+  `black` varchar(32) NOT NULL,
+  `description` varchar(512) NOT NULL
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `groups`
+ --
+ 
+ CREATE TABLE `groups` (
+  `id` int(11) NOT NULL,
+  `groupname` varchar(32) NOT NULL,
+  `speed` int(11) NOT NULL DEFAULT '0' COMMENT 'bits/sec',
+  `prepaid` decimal(6,2) NOT NULL DEFAULT '0.00',
+  `description` varchar(128) NOT NULL,
+  `acctinteriminterval` int(11) NOT NULL DEFAULT '60',
+  `added` datetime DEFAULT NULL,
+  `gid` int(11) DEFAULT NULL
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `nas`
+ --
+ 
+ CREATE TABLE `nas` (
+  `id` int(10) NOT NULL,
+  `nasname` varchar(128) NOT NULL,
+  `shortname` varchar(32) DEFAULT NULL,
+  `type` varchar(30) DEFAULT 'other',
+  `ports` int(5) DEFAULT NULL,
+  `secret` varchar(60) NOT NULL DEFAULT 'secret',
+  `server` varchar(64) DEFAULT NULL,
+  `community` varchar(50) DEFAULT NULL,
+  `description` varchar(200) DEFAULT 'RADIUS Client'
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `radacct`
+ --
+ 
+ CREATE TABLE `radacct` (
+  `radacctid` bigint(21) NOT NULL,
+  `acctsessionid` varchar(64) NOT NULL DEFAULT '',
+  `acctuniqueid` varchar(32) NOT NULL DEFAULT '',
+  `username` varchar(64) NOT NULL DEFAULT '',
+  `groupname` varchar(64) NOT NULL DEFAULT '',
+  `realm` varchar(64) DEFAULT '',
+  `nasipaddress` varchar(15) NOT NULL DEFAULT '',
+  `nasportid` varchar(15) DEFAULT NULL,
+  `nasporttype` varchar(32) DEFAULT NULL,
+  `acctstarttime` datetime DEFAULT NULL,
+  `acctstoptime` datetime DEFAULT NULL,
+  `acctsessiontime` int(12) DEFAULT NULL,
+  `acctauthentic` varchar(32) DEFAULT NULL,
+  `connectinfo_start` varchar(50) DEFAULT NULL,
+  `connectinfo_stop` varchar(50) DEFAULT NULL,
+  `acctinputoctets` bigint(20) DEFAULT NULL,
+  `acctoutputoctets` bigint(20) DEFAULT NULL,
+  `calledstationid` varchar(50) NOT NULL DEFAULT '',
+  `callingstationid` varchar(50) NOT NULL DEFAULT '',
+  `acctterminatecause` varchar(32) NOT NULL DEFAULT '',
+  `servicetype` varchar(32) DEFAULT NULL,
+  `framedprotocol` varchar(32) DEFAULT NULL,
+  `framedipaddress` varchar(15) NOT NULL DEFAULT '',
+  `acctstartdelay` int(12) DEFAULT NULL,
+  `acctstopdelay` int(12) DEFAULT NULL,
+  `xascendsessionsvrkey` varchar(10) DEFAULT NULL,
+  `lastupdated` datetime DEFAULT NULL
+ ) ENGINE=MEMORY DEFAULT CHARSET=utf8;
+ 
+ --
+ -- Триггеры `radacct`
+ --
+ DELIMITER $$
+ CREATE TRIGGER `boost` AFTER UPDATE ON `radacct` FOR EACH ROW BEGIN
+ IF NEW.acctstoptime IS NOT NULL THEN 
+ INSERT INTO radpostauth SET
+ username = NEW.username,
+ reply = 'Acct-Status-Stop',
+ authdate = NEW.acctstoptime,
+ acctterminatecause = NEW.acctterminatecause,
+ reply_message = 'Logout',
+ callingstationid = NEW.callingstationid,
+ nasipaddress = NEW.nasipaddress;
+ INSERT INTO radacct2 SET 
+ acctsessionid = NEW.acctsessionid,
+ acctuniqueid = NEW.acctuniqueid,
+ username = NEW.username,
+ groupname = NEW.groupname,
+ realm = NEW.realm,
+ nasipaddress = NEW.nasipaddress,
+ nasportid = NEW.nasportid,
+ nasporttype = NEW.nasporttype,
+ acctstarttime = NEW.acctstarttime,
+ acctstoptime = NEW.acctstoptime,
+ acctsessiontime = NEW.acctsessiontime,
+ acctauthentic = NEW.acctauthentic,
+ connectinfo_start = NEW.connectinfo_start,
+ connectinfo_stop = NEW.connectinfo_stop,
+ acctinputoctets = NEW.acctinputoctets,
+ acctoutputoctets = NEW.acctoutputoctets,
+ calledstationid = NEW.calledstationid,
+ callingstationid = NEW.callingstationid,
+ acctterminatecause = NEW.acctterminatecause,
+ servicetype = NEW.servicetype,
+ framedprotocol = NEW.framedprotocol,
+ framedipaddress = NEW.framedipaddress,
+ acctstartdelay = NEW.acctstartdelay,
+ acctstopdelay = NEW.acctstopdelay,
+ xascendsessionsvrkey = NEW.xascendsessionsvrkey,
+ lastupdated = NEW.lastupdated;
+ END IF;
+ END
+ $$
+ DELIMITER ;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `radacct2`
+ --
+ 
+ CREATE TABLE `radacct2` (
+  `radacctid` bigint(21) NOT NULL,
+  `acctsessionid` varchar(64) NOT NULL DEFAULT '',
+  `acctuniqueid` varchar(32) NOT NULL DEFAULT '',
+  `username` varchar(64) NOT NULL DEFAULT '',
+  `groupname` varchar(64) NOT NULL DEFAULT '',
+  `realm` varchar(64) DEFAULT '',
+  `nasipaddress` varchar(15) NOT NULL DEFAULT '',
+  `nasportid` varchar(15) DEFAULT NULL,
+  `nasporttype` varchar(32) DEFAULT NULL,
+  `acctstarttime` datetime DEFAULT NULL,
+  `acctstoptime` datetime DEFAULT NULL,
+  `acctsessiontime` int(12) DEFAULT NULL,
+  `acctauthentic` varchar(32) DEFAULT NULL,
+  `connectinfo_start` varchar(50) DEFAULT NULL,
+  `connectinfo_stop` varchar(50) DEFAULT NULL,
+  `acctinputoctets` bigint(20) DEFAULT NULL,
+  `acctoutputoctets` bigint(20) DEFAULT NULL,
+  `calledstationid` varchar(50) NOT NULL DEFAULT '',
+  `callingstationid` varchar(50) NOT NULL DEFAULT '',
+  `acctterminatecause` varchar(32) NOT NULL DEFAULT '',
+  `servicetype` varchar(32) DEFAULT NULL,
+  `framedprotocol` varchar(32) DEFAULT NULL,
+  `framedipaddress` varchar(15) NOT NULL DEFAULT '',
+  `acctstartdelay` int(12) DEFAULT NULL,
+  `acctstopdelay` int(12) DEFAULT NULL,
+  `xascendsessionsvrkey` varchar(10) DEFAULT NULL,
+  `lastupdated` datetime DEFAULT NULL
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `radcheck`
+ --
+ 
+ CREATE TABLE `radcheck` (
+  `id` int(11) UNSIGNED NOT NULL,
+  `username` varchar(64) NOT NULL DEFAULT '',
+  `attribute` varchar(64) NOT NULL DEFAULT '',
+  `op` char(2) NOT NULL DEFAULT '==',
+  `value` varchar(253) NOT NULL DEFAULT ''
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `radgroupcheck`
+ --
+ 
+ CREATE TABLE `radgroupcheck` (
+  `id` int(11) UNSIGNED NOT NULL,
+  `groupname` varchar(64) NOT NULL DEFAULT '',
+  `attribute` varchar(64) NOT NULL DEFAULT '',
+  `op` char(2) NOT NULL DEFAULT '==',
+  `value` varchar(253) NOT NULL DEFAULT ''
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `radgroupreply`
+ --
+ 
+ CREATE TABLE `radgroupreply` (
+  `id` int(11) UNSIGNED NOT NULL,
+  `groupname` varchar(64) NOT NULL DEFAULT '',
+  `attribute` varchar(64) NOT NULL DEFAULT '',
+  `op` char(2) NOT NULL DEFAULT '=',
+  `value` varchar(253) NOT NULL DEFAULT ''
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `radpostauth`
+ --
+ 
+ CREATE TABLE `radpostauth` (
+  `id` int(11) NOT NULL,
+  `username` varchar(64) NOT NULL DEFAULT '',
+  `pass` varchar(64) NOT NULL DEFAULT '',
+  `reply` varchar(32) NOT NULL DEFAULT '',
+  `authdate` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `acctterminatecause` varchar(32) DEFAULT NULL,
+  `reply_message` varchar(255) NOT NULL,
+  `callingstationid` varchar(32) DEFAULT NULL,
+  `nasipaddress` varchar(32) DEFAULT NULL
+ ) ENGINE=MEMORY DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `radreply`
+ --
+ 
+ CREATE TABLE `radreply` (
+  `id` int(11) UNSIGNED NOT NULL,
+  `username` varchar(64) NOT NULL DEFAULT '',
+  `attribute` varchar(64) NOT NULL DEFAULT '',
+  `op` char(2) NOT NULL DEFAULT '=',
+  `value` varchar(253) NOT NULL DEFAULT ''
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `radusergroup`
+ --
+ 
+ CREATE TABLE `radusergroup` (
+  `id` int(11) NOT NULL,
+  `username` varchar(64) NOT NULL DEFAULT '',
+  `groupname` varchar(64) NOT NULL DEFAULT '',
+  `priority` int(11) NOT NULL DEFAULT '1'
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ -- --------------------------------------------------------
+ 
+ --
+ -- Структура таблицы `users`
+ --
+ 
+ CREATE TABLE `users` (
+  `uid` int(11) NOT NULL,
+  `username` varchar(64) NOT NULL,
+  `groupname` varchar(64) NOT NULL,
+  `deposit` double NOT NULL,
+  `expired` datetime DEFAULT NULL,
+  `blocked` tinyint(1) NOT NULL,
+  `fio` varchar(128) DEFAULT NULL,
+  `street` varchar(64) DEFAULT NULL,
+  `house` int(11) DEFAULT NULL,
+  `office` int(11) DEFAULT NULL,
+  `phones` varchar(128) DEFAULT NULL,
+  `framedipaddress` varchar(15) DEFAULT NULL,
+  `added` datetime DEFAULT NULL,
+  `gid` int(11) DEFAULT NULL
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+ 
+ --
+ -- Индексы сохранённых таблиц
+ --
+ 
+ --
+ -- Индексы таблицы `blacklist`
+ --
+ ALTER TABLE `blacklist`
+  ADD PRIMARY KEY (`id`);
+ 
+ --
+ -- Индексы таблицы `groups`
+ --
+ ALTER TABLE `groups`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `groupname` (`groupname`);
+ 
+ --
+ -- Индексы таблицы `nas`
+ --
+ ALTER TABLE `nas`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `nasname` (`nasname`);
+ 
+ --
+ -- Индексы таблицы `radacct`
+ --
+ ALTER TABLE `radacct`
+  ADD PRIMARY KEY (`radacctid`),
+  ADD KEY `username` (`username`),
+  ADD KEY `framedipaddress` (`framedipaddress`),
+  ADD KEY `acctsessionid` (`acctsessionid`),
+  ADD KEY `acctsessiontime` (`acctsessiontime`),
+  ADD KEY `acctuniqueid` (`acctuniqueid`),
+  ADD KEY `acctstarttime` (`acctstarttime`),
+  ADD KEY `acctstoptime` (`acctstoptime`),
+  ADD KEY `nasipaddress` (`nasipaddress`);
+ 
+ --
+ -- Индексы таблицы `radacct2`
+ --
+ ALTER TABLE `radacct2`
+  ADD PRIMARY KEY (`radacctid`),
+  ADD KEY `username` (`username`),
+  ADD KEY `framedipaddress` (`framedipaddress`),
+  ADD KEY `acctsessionid` (`acctsessionid`),
+  ADD KEY `acctsessiontime` (`acctsessiontime`),
+  ADD KEY `acctuniqueid` (`acctuniqueid`),
+  ADD KEY `acctstarttime` (`acctstarttime`),
+  ADD KEY `acctstoptime` (`acctstoptime`),
+  ADD KEY `nasipaddress` (`nasipaddress`);
+ 
+ --
+ -- Индексы таблицы `radcheck`
+ --
+ ALTER TABLE `radcheck`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `username` (`username`(32));
+
+ --
+ -- Индексы таблицы `radgroupcheck`
+ --
+ ALTER TABLE `radgroupcheck`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `groupname` (`groupname`(32));
+ 
+ --
+ -- Индексы таблицы `radgroupreply`
+ --
+ ALTER TABLE `radgroupreply`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `groupname` (`groupname`(32));
+ 
+ --
+ -- Индексы таблицы `radpostauth`
+ --
+ ALTER TABLE `radpostauth`
+  ADD PRIMARY KEY (`id`);
+ 
+ --
+ -- Индексы таблицы `radreply`
+ --
+ ALTER TABLE `radreply`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `username` (`username`(32));
+ 
+ --
+ -- Индексы таблицы `radusergroup`
+ --
+ ALTER TABLE `radusergroup`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `username` (`username`(32));
+ 
+ --
+ -- Индексы таблицы `users`
+ --
+ ALTER TABLE `users`
+  ADD PRIMARY KEY (`uid`),
+  ADD KEY `groupname` (`groupname`);
+ 
+ --
+ -- AUTO_INCREMENT для сохранённых таблиц
+ --
+ 
+ --
+ -- AUTO_INCREMENT для таблицы `blacklist`
+ --
+ ALTER TABLE `blacklist`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `groups`
+ --
+ ALTER TABLE `groups`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `nas`
+ --
+ ALTER TABLE `nas`
+  MODIFY `id` int(10) NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `radacct`
+ --
+ ALTER TABLE `radacct`
+  MODIFY `radacctid` bigint(21) NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `radacct2`
+ --
+ ALTER TABLE `radacct2`
+  MODIFY `radacctid` bigint(21) NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `radcheck`
+ --
+ ALTER TABLE `radcheck`
+  MODIFY `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `radgroupcheck`
+ --
+ ALTER TABLE `radgroupcheck`
+  MODIFY `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `radgroupreply`
+ --
+ ALTER TABLE `radgroupreply`
+  MODIFY `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `radpostauth`
+ --
+ ALTER TABLE `radpostauth`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `radreply`
+ --
+ ALTER TABLE `radreply`
+  MODIFY `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `radusergroup`
+ --
+ ALTER TABLE `radusergroup`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+ --
+ -- AUTO_INCREMENT для таблицы `users`
+ --
+ ALTER TABLE `users`
+  MODIFY `uid` int(11) NOT NULL AUTO_INCREMENT;
