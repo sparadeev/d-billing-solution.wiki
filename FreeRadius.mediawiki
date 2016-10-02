@@ -363,7 +363,6 @@
         }
  #   Блокирован ли пользователь
         if ( "%{sql:SELECT `blocked` FROM `users` WHERE username = '%{User-Name}'" ) {
-
                 update reply {
                         Reply-Message = "Your are is blocked - access denied"
                         Mpd-Drop-User = "1"
