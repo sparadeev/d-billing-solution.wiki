@@ -1,0 +1,106 @@
+==PPPoE PPTP сервер==
+
+Настраиваем '''mpd5''' - создаем конфигурационный файл '''/usr/local/etc/mpd5/mpd.conf''':
+ startup:
+    set user admin admin admin
+    set console self 127.0.0.1 5005
+    set console open
+    set web self 127.0.0.1 5006
+    set web open
+    set radsrv self 127.0.0.1
+    set radsrv peer 127.0.0.1 testing123
+    set radsrv open
+    set radsrv enable coa disconnect
+ 
+ default:
+    load pppoe_server
+    load pptp_server
+ 
+ pppoe_server:
+    create bundle template PPPoE
+    set ipcp ranges 10.141.0.1/32 127.0.0.2/32
+    set ipcp dns 8.8.8.8
+ 
+    set iface enable tcpmssfix
+ 
+    create link template common pppoe
+    set link disable multilink
+    set link action bundle PPPoE
+    set link disable chap pap eap
+    set link enable pap chap
+    load radius
+    set pppoe acname mpd5
+    set pppoe service *
+ 
+    create link template em0 common
+    set pppoe iface em0
+    set link enable incoming
+ 
+ pptp_server:
+    create bundle template PPTP
+    set iface idle 1800
+    set iface enable tcpmssfix
+    set ipcp yes vjcomp
+ 
+    set bundle enable compression
+    set ccp yes mppc
+    set mppc yes e40
+    set mppc yes e128
+    set mppc yes stateless
+ 
+    # Specify IP address pool for dynamic assigment.
+    set ipcp ranges 10.141.0.2/32 ippool pool1
+    set ipcp dns 8.8.8.8
+    #set iface up-script /usr/local/etc/mpd5/up.sh
+    #set iface down-script /usr/local/etc/mpd5/down.sh
+ 
+    create link template link_pptp pptp
+ 
+    # Set bundle template to use
+    set link action bundle PPTP
+ 
+    # Multilink adds some overhead, but gives full 1500 MTU.
+    set link disable multilink
+    set link yes acfcomp protocomp
+    set link no pap chap eap
+    set link enable chap
+ 
+    # We can use use RADIUS authentication/accounting by including
+    # another config section with label 'radius'.
+    load radius
+    set link keep-alive 10 60
+    set auth enable radius-auth
+    set auth disable internal
+ 
+    # We reducing link mtu to avoid GRE packet fragmentation.
+    set link mtu 1460
+    set link enable peer-as-calling
+ 
+    # Configure PPTP
+    set pptp self 192.168.194.100
+ 
+    # Allow to accept calls
+    set link enable incoming
+ 
+ radius:
+    set radius server 127.0.0.1 testing123 1812 1813
+    set radius retries 1
+    set radius timeout 20
+    set radius me 127.0.0.1
+    set radius enable message-authentic
+    set auth enable radius-auth
+    set auth disable internal
+    set auth disable acct-mandatory
+    set auth enable radius-acct
+
+Добавляем строчку '''mpd_enable="YES"''' в файл '''/etc/rc.conf'''
+
+Также желательно добавить строчку '''bind-address = 127.0.0.1''' в файл '''/var/db/mysql/my.conf'''
+
+Включаем "маскарадинг" в файле '''/etc/rc.conf'''
+ firewall_enable="yes"
+ firewall_type="open"
+ firewall_nat_enable="yes"
+ firewall_nat_interface="em0"
+
+Вместо интерфейса '''em0''' нужно указать свой, он может быть другой. Это интерфейс, который смотрит на вышестоящего провайдера интернет.
