@@ -505,4 +505,4 @@
 
 В '''phpMyAdmin''' Заводим пользователя '''radius''' с паролем '''radpass''' и "привязываем" его к базе '''radius'''.
 
-Дальше настраиваем [[Freeradius]]. https://github.com/sparadeev/d-billing-solution.wiki.git
+Дальше настраиваем [[Freeradius]].
