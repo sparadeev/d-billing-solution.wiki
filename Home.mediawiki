@@ -1,0 +1,35 @@
+Welcome to the d-billing-solution wiki!
+
+Для решения достаточно одного компьютера.
+
+Установим операционную систему FreeBSD. Делаем доступной ее по локальной сети и даем ей интернет. Для удобства добавляем "локаль" UTF8 для класса пользователей '''rus-utf'''
+
+Добавляем строки в файл /etc/login.conf:    
+ rus-utf|RUS UTF-8:\
+ :charset=UTF-8:\
+ :lang=ru_RU.UTF-8:\
+ :tc=default:
+
+Добавляем строку в файл /boot/loader.conf:    
+ `kern.vty=vt`
+
+Выполняем:
+ cap_mkdb /etc/login.conf
+
+Устанавливаем пакеты:
+ pkg install mpd5 mysql56-server nginx phpmyadmin lsof curl gettext autoconf automake gmake libtool gdbm rrdtool htop
+
+Собираем порт freeradius2 руками, снимаем все галочки, оставляем - модуль MYSQL
+ cd /usr/ports/net/freeradius2 && make install clean
+
+Пока собирается радиус редактируем конфиг /usr/local/etc/nginx/nginx.conf. Раскомментируем и редактируем секцию:
+ # pass the PHP scripts to FastCGI server listening on 127.0.0.1:9000
+ #
+ location ~ \.php$ {
+     root /usr/local/www/nginx-dist;
+     fastcgi_pass 127.0.0.1:9000;
+     fastcgi_index index.php;
+     fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+     include fastcgi_params;
+ }
+
