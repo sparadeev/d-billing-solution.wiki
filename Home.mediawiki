@@ -502,3 +502,7 @@
  --
  ALTER TABLE `users`
   MODIFY `uid` int(11) NOT NULL AUTO_INCREMENT;
+
+В '''phpMyAdmin''' Заводим пользователя '''radius''' с паролем '''radpass''' и "привязываем" его к базе '''radius'''.
+
+Дальше настраиваем freeradius.
