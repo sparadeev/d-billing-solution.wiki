@@ -41,7 +41,7 @@
 
 И стартуем эти сервисы ('''service nginx start && service php_fpm start && service mysql start''') или перезагружаем компьютер.
 
-"Документрут" phpMyAdmin делаем ссылку в '''/usr/local/www/nginx/'''
+Для "Документрут" phpMyAdmin делаем ссылку в '''/usr/local/www/nginx/'''
  ln -s /usr/local/www/phpMyAdmin /usr/local/www/nginx-dist/phpMyAdmin
 
 Мускулу для рута задаем пароль - mysqladmin password и можем браузером заходить на phpMyAdmin.
