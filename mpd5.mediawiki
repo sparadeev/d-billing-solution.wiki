@@ -77,7 +77,7 @@
     set link enable peer-as-calling
  
     # Configure PPTP
-    set pptp self 192.168.194.100
+    set pptp self 1.2.3.4
  
     # Allow to accept calls
     set link enable incoming
@@ -92,6 +92,10 @@
     set auth disable internal
     set auth disable acct-mandatory
     set auth enable radius-acct
+
+set pptp self '''1.2.3.4''' - здесь нужно указать IP-адрес, который выдал внешний интернет-провайдер.
+
+Для клиента он будет доступен по "default route", а со стороны интернета он '''желательно''' должен быть реальным.
 
 Добавляем строчку '''mpd_enable="YES"''' в файл '''/etc/rc.conf'''
 
